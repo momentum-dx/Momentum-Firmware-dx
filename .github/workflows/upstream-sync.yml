@@ -28,7 +28,7 @@ jobs:
       - name: "Wait for the apps sync"
         run: |
           run=$(gh run list -R "$APPS_REPO" --workflow upstream-sync.yml --limit 5 --json databaseId,status \
-            --jq 'map(select(.status != "completed"))[0].databaseId // empty')
+            --jq 'map(select(.status != "completed"))[0].databaseId // empty') || run=''
           [ -z "$run" ] || gh run watch -R "$APPS_REPO" "$run" --interval 60 > /dev/null || true
 
       - name: "Checkout code"
