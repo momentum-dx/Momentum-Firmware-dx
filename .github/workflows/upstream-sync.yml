@@ -22,8 +22,15 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
+      # The apps sync runs an hour earlier, so wait for it to land its app updates first.
+      - name: "Wait for the apps sync"
+        run: |
+          run=$(gh run list -R "$APPS_REPO" --workflow upstream-sync.yml --limit 5 --json databaseId,status \
+            --jq 'map(select(.status != "completed"))[0].databaseId // empty')
+          [ -z "$run" ] || gh run watch -R "$APPS_REPO" "$run" --interval 60 > /dev/null || true
+
       - name: "Checkout code"
         uses: actions/checkout@v7
         with:
@@ -80,8 +87,67 @@ jobs:
             fi
           }
 
+          # Merge the PR once Build and Lint pass on its head commit. A merge commit keeps the
+          # upstream history, so the next sync only brings newer commits.
+          land() {
+            n=$(open_prs "$1")
+            [ -n "$n" ] || return 1
+            sha=$(gh pr view "$n" --json headRefOid --jq .headRefOid)
+            for wf in build.yml lint.yml; do
+              run=
+              for _ in $(seq 30); do
+                run=$(gh run list --workflow "$wf" --commit "$sha" --event workflow_dispatch --limit 1 \
+                  --json databaseId --jq '.[0].databaseId // empty')
+                [ -n "$run" ] && break
+                sleep 10
+              done
+              [ -n "$run" ] || { echo "No $wf run for #$n"; return 1; }
+              gh run watch "$run" --interval 30 > /dev/null
+              if [ "$(gh run view "$run" --json conclusion --jq .conclusion)" != success ]; then
+                echo "$wf failed for #$n, leaving it open"
+                return 1
+              fi
+            done
+            gh pr merge "$n" --merge --match-head-commit "$sha" || return 1
+            git fetch -q --no-tags origin dev
+          }
+
+          # Resolve the conflicts that come back every sync and print the paths it resolved.
+          # Docs and the changelog keep our version. Unleashed keeps the Sub-GHz Add Manually
+          # scenes in plugins/add_manually, where ours are in scenes/ and helpers/.
+          resolve_known() {
+            name=$1 base=$2
+            while read -r f; do
+              case "$f" in
+                CHANGELOG.md | ReadMe.md | documentation/*)
+                  if git cat-file -e "HEAD:$f" 2> /dev/null; then
+                    git checkout -q --ours -- "$f" && git add -- "$f"
+                  else
+                    git rm -q -- "$f"
+                  fi
+                  ;;
+                applications/main/subghz/plugins/add_manually/*)
+                  git cat-file -e "HEAD:$f" 2> /dev/null && continue
+                  ours=
+                  for dir in scenes helpers; do
+                    if git cat-file -e "HEAD:applications/main/subghz/$dir/${f##*/}" 2> /dev/null; then
+                      ours=applications/main/subghz/$dir/${f##*/}
+                      break
+                    fi
+                  done
+                  [ -n "$ours" ] || continue
+                  git diff "$base" "$name/dev" -- "$f" | sed "0,/^@@/s|$f|$ours|g" \
+                    | git apply --3way > /dev/null 2>&1 || continue
+                  git rm -q -- "$f"
+                  ;;
+                *) continue ;;
+              esac
+              echo "$f"
+            done < <(git diff --name-only --diff-filter=U)
+          }
+
           pr_body() {
-            printf "# What's new\n\n- %s\n\n# For the reviewer\n\n- [ ] Build and Lint checks pass\n- [ ] I've uploaded the firmware with this patch to a device and verified its functionality\n" "$1"
+            printf "# What's new\n\n- %s\n\n# For the reviewer\n\n- [ ] Build and Lint checks pass\n- [ ] I've uploaded the firmware with this patch to a device and verified its functionality\n\nMerges automatically once Build and Lint pass.\n" "$1"
           }
 
           sync_upstream() {
@@ -103,9 +169,16 @@ jobs:
             compare="https://github.com/$repo/compare/$base...$(git rev-parse "$name/dev")"
             git switch -C "$branch" origin/dev
 
+            resolved='' files=''
             if ! git merge --no-ff -m "$msg" "$name/dev"; then
+              resolved=$(resolve_known "$name" "$base")
               files=$(git diff --name-only --diff-filter=U)
-              git merge --abort
+              if [ -z "$files" ] && ! git commit -q --no-edit; then
+                files="(none listed, the merge failed)"
+              fi
+            fi
+            if [ -n "$files" ]; then
+              git merge --abort 2> /dev/null
               git switch --detach origin/dev
               body=$(printf 'Merging `%s/dev` into `dev` conflicts in:\n\n%s\n\nUpstream commits (%s): %s\n\nMerge it by hand.\n' \
                 "$name" "$(sed 's/^/- `/; s/$/`/' <<< "${files:-(none listed, the merge failed)}")" "$count" "$compare")
@@ -120,6 +193,17 @@ jobs:
 
             for n in $issues; do gh issue close "$n" --comment "Closing: $name dev now merges cleanly."; done
 
+            # Upstream code often fails our Lint, so format it the way Lint checks it.
+            if ! ./fbt format_all > "$RUNNER_TEMP/format.log" 2>&1; then
+              tail -n 20 "$RUNNER_TEMP/format.log"
+              git reset -q --hard
+              return 1
+            fi
+            git add -u
+            if ! git diff --cached --quiet; then
+              git commit -q -m "style: format code merged from $name"
+            fi
+
             for f in targets/f7/api_symbols.csv targets/f18/api_symbols.csv; do
               { cat "$RUNNER_TEMP/api_head.csv"; tail -n +3 "$f"; } > "$RUNNER_TEMP/api.tmp" && cp "$RUNNER_TEMP/api.tmp" "$f"
             done
@@ -127,9 +211,14 @@ jobs:
               git commit -m "chore: pin API version to the OFW release value" targets/f7/api_symbols.csv targets/f18/api_symbols.csv
             fi
 
+            note=
+            if [ -n "$resolved" ]; then
+              note=" Conflicts resolved automatically: $(sed 's/^/`/; s/$/`/' <<< "$resolved" | paste -sd, - | sed 's/,/, /g')."
+            fi
             publish "$branch" "$msg" \
-              "$(pr_body "Merges \`$name/dev\` into \`dev\` ($count new commits): $compare. Test on a device before merging.")" \
-              "$name/dev"
+              "$(pr_body "Merges \`$name/dev\` into \`dev\` ($count new commits): $compare.$note")" \
+              "$name/dev" || return 1
+            land "$branch"
           }
 
           sync_apps() {
@@ -150,8 +239,9 @@ jobs:
             git update-index --cacheinfo "160000,$tip,applications/external"
             git commit -m "$msg"
             publish "$branch" "$msg" \
-              "$(pr_body "Moves the bundled apps from \`${pinned:0:12}\` to \`${tip:0:12}\` ($count new commits): https://github.com/$APPS_REPO/compare/$pinned...$tip. Test on a device before merging.")" \
-              origin/dev
+              "$(pr_body "Moves the bundled apps from \`${pinned:0:12}\` to \`${tip:0:12}\` ($count new commits): https://github.com/$APPS_REPO/compare/$pinned...$tip.")" \
+              origin/dev || return 1
+            land "$branch"
           }
 
           failed=0
