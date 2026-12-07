@@ -185,7 +185,7 @@ jobs:
               if [ -n "$issues" ]; then
                 for n in $issues; do gh issue edit "$n" --body "$body"; done
               else
-                gh issue create --title "$title" --body "$body" || return 1
+                gh issue create --title "$title" --body "$body" --assignee Project516 || return 1
               fi
               for n in $prs; do gh pr close "$n" --comment "Closing: $name dev now conflicts with dev."; done
               return 0
