@@ -25,7 +25,7 @@ void nfc_scene_settings_on_enter(void* context) {
 
     // Mapping the plugin is an SD read. The loading view also drops input, so a Back pressed
     // during the read cannot pop the scene a failure is about to be reported on
-    view_dispatcher_show_loading(nfc->view_dispatcher);
+    nfc_show_loading_popup(nfc, true);
 
     settings_page = NULL;
     settings_plugin_manager = plugin_manager_alloc(
@@ -36,6 +36,7 @@ void nfc_scene_settings_on_enter(void* context) {
     if(error == PluginManagerErrorNone) {
         settings_page = plugin_manager_get_ep(settings_plugin_manager, 0);
     }
+    nfc_show_loading_popup(nfc, false);
 
     if(settings_page) {
         settings_host = (NfcSettingsPluginHost){
