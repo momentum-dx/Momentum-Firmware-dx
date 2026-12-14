@@ -10,14 +10,24 @@ Takes the paths to try (default: every unmerged path). Prints each path it
 resolves and stages it. Exits 1 while any path stays unmerged.
 """
 
+import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
 
 
+MARKERS = ("<<<<<<< ours", "||||||| base", "=======", ">>>>>>> theirs")
+
+
 def git(*args):
-    return subprocess.run(["git", *args], capture_output=True, check=False)
+    env = dict(os.environ, GIT_LITERAL_PATHSPECS="1")
+    return subprocess.run(["git", *args], capture_output=True, check=False, env=env)
+
+
+def marker(line):
+    return line.rstrip("\r\n")
 
 
 def unmerged(paths):
@@ -55,21 +65,21 @@ def merge_block(ours, base, theirs, path):
 
 
 def resolve_text(text, path):
-    lines = text.splitlines(keepends=True)
+    lines = re.findall(r"[^\n]*\n|[^\n]+$", text)
     out = []
     i = 0
     while i < len(lines):
-        if lines[i] != "<<<<<<< ours\n":
+        if marker(lines[i]) != MARKERS[0]:
             out.append(lines[i])
             i += 1
             continue
         sides = {"ours": [], "base": [], "theirs": []}
         side = "ours"
         i += 1
-        while lines[i] != ">>>>>>> theirs\n":
-            if side == "ours" and lines[i] == "||||||| base\n":
+        while marker(lines[i]) != MARKERS[3]:
+            if side == "ours" and marker(lines[i]) == MARKERS[1]:
                 side = "base"
-            elif side == "base" and lines[i] == "=======\n":
+            elif side == "base" and marker(lines[i]) == MARKERS[2]:
                 side = "theirs"
             else:
                 sides[side].append(lines[i])
@@ -79,6 +89,8 @@ def resolve_text(text, path):
         if merged is None:
             return None
         out += merged
+    if any(marker(line) in MARKERS for line in out):
+        return None
     return "".join(out)
 
 
@@ -103,7 +115,7 @@ def resolve(path):
         return False
     if text is None:
         return False
-    pathlib.Path(path).write_text(text)
+    pathlib.Path(path).write_bytes(text.encode())
     return git("add", "--", path).returncode == 0
 
 

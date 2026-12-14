@@ -184,7 +184,7 @@ jobs:
             if ! git merge --no-ff -m "$msg" "$name/dev"; then
               resolved=$(resolve_known "$name" "$base")
               files=$(git diff --name-only --diff-filter=U)
-              if [ -z "$files" ] && ! git commit -q --no-edit; then
+              if [ -z "$files" ] && ! git commit -q --no-edit --cleanup=strip; then
                 files="(none listed, the merge failed)"
               fi
             fi
