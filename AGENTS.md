@@ -40,6 +40,9 @@ targets, even when OFW `dev` or Unleashed raise it. CI fails on any other value.
 - **Conflict issue:** merge by hand with the message `chore: merge <repo> dev
   into dev`. Where Momentum and Unleashed conflict, keep the Momentum UI and
   the Unleashed protocol logic, then re-pin the API version.
+- **Repeat conflicts:** when a path conflicts again and always keeps our side,
+  add it to `resolve_known` in `upstream-sync.yml`. Adjacent-line edits are
+  merged by `.github/scripts/resolve_conflicts.py`.
 
 ## Releasing
 

@@ -115,17 +115,25 @@ jobs:
           }
 
           # Resolve the conflicts that come back every sync and print the paths it resolved.
-          # Docs and the changelog keep our version. Unleashed keeps the Sub-GHz Add Manually
-          # scenes in plugins/add_manually, where ours are in scenes/ and helpers/.
+          # These keep our version: docs, the changelog, our CI, and what we dropped on purpose
+          # (Unleashed's Sub-GHz plugin API and Remote, desktop Quick Settings, and its SD card
+          # level-up animations, which would stop asset packs replacing ours). Unleashed keeps
+          # the Sub-GHz Add Manually scenes in plugins/add_manually, where ours are in scenes/
+          # and helpers/. What is left goes through resolve_conflicts.py.
           resolve_known() {
             name=$1 base=$2
-            while read -r f; do
+            # Read in full first: a running git diff can hold the index lock git add needs.
+            mapfile -t conflicted < <(git diff --name-only --diff-filter=U)
+            for f in "${conflicted[@]}"; do
               case "$f" in
-                CHANGELOG.md | ReadMe.md | documentation/*)
+                CHANGELOG.md | ReadMe.md | documentation/* | .github/* | .drone.yml \
+                  | applications/main/subghz_remote | applications/main/subghz/api/* \
+                  | applications/main/subghz/helpers/subghz_scene_plugin.c \
+                  | applications/services/desktop/*quick_settings* | assets/*Levelup*)
                   if git cat-file -e "HEAD:$f" 2> /dev/null; then
                     git checkout -q --ours -- "$f" && git add -- "$f"
                   else
-                    git rm -q -- "$f"
+                    git rm -q -f -- "$f" && rm -rf -- "$f"
                   fi
                   ;;
                 applications/main/subghz/plugins/add_manually/*)
@@ -145,7 +153,8 @@ jobs:
                 *) continue ;;
               esac
               echo "$f"
-            done < <(git diff --name-only --diff-filter=U)
+            done
+            python3 .github/scripts/resolve_conflicts.py || true
           }
 
           pr_body() {
@@ -175,7 +184,7 @@ jobs:
             if ! git merge --no-ff -m "$msg" "$name/dev"; then
               resolved=$(resolve_known "$name" "$base")
               files=$(git diff --name-only --diff-filter=U)
-              if [ -z "$files" ] && ! git commit -q --no-edit; then
+              if [ -z "$files" ] && ! git commit -q --no-edit --cleanup=strip; then
                 files="(none listed, the merge failed)"
               fi
             fi
