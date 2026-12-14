@@ -37,6 +37,10 @@ def stage_blobs(path):
 
 
 def merge_block(ours, base, theirs, path):
+    if path.endswith("api_symbols.csv") and all(
+        line.startswith("Version,") for line in ours + theirs
+    ):
+        return ours
     if len(ours) == len(base) == len(theirs):
         merged = []
         for o, b, t in zip(ours, base, theirs):
@@ -47,10 +51,6 @@ def merge_block(ours, base, theirs, path):
             else:
                 return None
         return merged
-    if path.endswith("api_symbols.csv") and all(
-        line.startswith("Version,") for line in ours + theirs
-    ):
-        return ours
     return None
 
 
