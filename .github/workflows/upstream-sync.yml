@@ -109,6 +109,8 @@ jobs:
               fi
             done
             gh pr merge "$n" --merge --match-head-commit "$sha" || return 1
+            # Merges by GITHUB_TOKEN skip the repo's auto-delete setting.
+            git push -q origin --delete "$1" || true
             git fetch -q --no-tags origin dev
           }
 
