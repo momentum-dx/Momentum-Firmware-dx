@@ -111,6 +111,14 @@ jobs:
             gh pr merge "$n" --merge --match-head-commit "$sha" || return 1
             # Merges by GITHUB_TOKEN skip the repo's auto-delete setting.
             git push -q origin --delete "$1" || true
+            # GITHUB_TOKEN opened the PR, so its pull_request runs wait for approval and never start.
+            # They fail once the branch is gone. The dispatched runs above are the real checks.
+            for _ in $(seq 6); do
+              sleep 10
+              runs=$(gh run list --commit "$sha" --event pull_request --json databaseId --jq '.[].databaseId')
+              [ -n "$runs" ] || break
+              for r in $runs; do gh run delete "$r" > /dev/null 2>&1 || true; done
+            done
             git fetch -q --no-tags origin dev
           }
 
