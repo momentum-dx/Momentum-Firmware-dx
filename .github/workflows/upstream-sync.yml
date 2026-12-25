@@ -184,7 +184,8 @@ jobs:
               return 0
             fi
 
-            base=$(git merge-base origin/dev "$name/dev")
+            # Not merge-base: once OFW is merged, it can return an OFW commit that Unleashed also has.
+            base=$(git rev-parse "$(git rev-list --first-parent "$name/dev" --not origin/dev | tail -n 1)^")
             compare="https://github.com/$repo/compare/$base...$(git rev-parse "$name/dev")"
             git switch -C "$branch" origin/dev
 
