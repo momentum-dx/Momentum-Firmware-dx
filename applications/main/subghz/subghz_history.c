@@ -1,5 +1,6 @@
 #include "subghz_history.h"
 #include <lib/subghz/receiver.h>
+#include <lib/subghz/protocols/hcs362.h>
 #include <lib/subghz/protocols/keeloq.h>
 #include <rpc/rpc.h>
 
@@ -320,6 +321,20 @@ bool subghz_history_add_to_history(
                 furi_string_set(instance->tmp_string, "KL HR ");
             }
             furi_string_cat(instance->tmp_string, text);
+        } else if(!strcmp(
+                      furi_string_get_cstr(instance->tmp_string), SUBGHZ_PROTOCOL_HCS362_NAME)) {
+            uint8_t seed = 0;
+            if(!flipper_format_read_string(item->flipper_string, "Manufacture", text) ||
+               !strcmp(furi_string_get_cstr(text), "Unknown")) {
+                furi_string_set(instance->tmp_string, "HCS362 Unknown");
+            } else if(
+                !strcmp(furi_string_get_cstr(text), "AERF") &&
+                flipper_format_rewind(item->flipper_string) &&
+                flipper_format_read_hex(item->flipper_string, "Seed", &seed, 1)) {
+                furi_string_printf(instance->tmp_string, "AERF [%02X]", seed);
+            } else {
+                furi_string_set(instance->tmp_string, text);
+            }
         }
         if(!flipper_format_rewind(item->flipper_string)) {
             FURI_LOG_E(TAG, "Rewind error");

@@ -321,6 +321,9 @@ void subghz_scene_receiver_on_enter(void* context) {
         subghz->last_settings->enable_sound ? SubGhzSpeakerStateEnable :
                                               SubGhzSpeakerStateShutdown);
 
+    // Config leaves RX running, and its thread writes to the BinRAW buffer
+    subghz_txrx_stop(subghz->txrx);
+
     //Set up a timer for the repeater (recycled favorites timeout TX timer!).
     if(!subghz->timer)
         subghz->timer = furi_timer_alloc(repeater_stop_callback, FuriTimerTypeOnce, subghz);
@@ -341,12 +344,26 @@ void subghz_scene_receiver_on_enter(void* context) {
         subghz->repeater_bin_raw_was_off = false;
     }
 
-    subghz_txrx_rx_start(subghz->txrx);
-    subghz_view_receiver_set_idx_menu(subghz->subghz_receiver, subghz->idx_menu_chosen);
-
     //to use a universal decoder, we are looking for a link to it
     furi_check(
         subghz_txrx_load_decoder_by_name_protocol(subghz->txrx, SUBGHZ_PROTOCOL_BIN_RAW_NAME));
+    SubGhzProtocolDecoderBinRAW* bin_raw =
+        (SubGhzProtocolDecoderBinRAW*)subghz_txrx_get_decoder(subghz->txrx);
+    // After the repeater check, which can switch BinRAW on
+    if(READ_BIT(subghz->filter, SubGhzProtocolFlag_BinRAW)) {
+        // Now, before new signals fill the heap
+        if(!subghz_protocol_decoder_bin_raw_take_capture(bin_raw)) {
+            // Without a note: RX turns Sound off when it finds the speaker busy
+            notification_message(subghz->notifications, &sequence_blink_red_100);
+            notification_message(subghz->notifications, &sequence_double_vibro);
+        }
+    } else if(!subghz->last_settings->delete_old_signals) {
+        // With that setting on the heap stays full, and the buffer could not be taken again
+        subghz_protocol_decoder_bin_raw_free_capture(bin_raw);
+    }
+
+    subghz_txrx_rx_start(subghz->txrx);
+    subghz_view_receiver_set_idx_menu(subghz->subghz_receiver, subghz->idx_menu_chosen);
 
     subghz_scene_receiver_update_statusbar(subghz);
 
@@ -515,9 +532,12 @@ bool subghz_scene_receiver_on_event(void* context, SceneManagerEvent event) {
             }
 
             subghz_receiver_rssi(subghz->subghz_receiver, ret_rssi.rssi);
-            subghz_protocol_decoder_bin_raw_data_input_rssi(
-                (SubGhzProtocolDecoderBinRAW*)subghz_txrx_get_decoder(subghz->txrx),
-                ret_rssi.rssi);
+            // Fed with BinRAW off, it would take the capture buffers
+            if(READ_BIT(subghz->filter, SubGhzProtocolFlag_BinRAW)) {
+                subghz_protocol_decoder_bin_raw_data_input_rssi(
+                    (SubGhzProtocolDecoderBinRAW*)subghz_txrx_get_decoder(subghz->txrx),
+                    ret_rssi.rssi);
+            }
         }
 
         switch(subghz->state_notifications) {

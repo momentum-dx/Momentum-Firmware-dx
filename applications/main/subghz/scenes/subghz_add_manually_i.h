@@ -7,6 +7,9 @@
 
 #include "../subghz_i.h"
 
+/** Set in the SetFreq scene state, next to the chosen row, while AERF shows its band list. */
+#define SET_FREQ_STATE_BANDS (1UL << 31)
+
 /** The type's row in the menu, or NULL for a variant that has no row of its own. */
 const char* subghz_set_type_name(SetType type);
 

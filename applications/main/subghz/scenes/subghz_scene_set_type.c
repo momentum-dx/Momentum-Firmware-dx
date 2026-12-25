@@ -15,6 +15,7 @@ void subghz_scene_set_type_submenu_callback(void* context, uint32_t index) {
 /* NULL means the type has no row of its own: it only supplies the data for a band offered
    under another row - see set_type_alt_bands in the frequency scene. */
 static const char* submenu_names[SetTypeMAX] = {
+    [SetTypeAERF] = "AERF",
     [SetTypeAllmatic] = "KL: Allmatic",
     [SetTypeAlutechAT4L] = "Alutech AT4L",
     [SetTypeAlutechAT4N] = "Alutech AT4N",
@@ -129,7 +130,9 @@ void subghz_scene_set_type_on_enter(void* context) {
 
     // SetType state is the add manually mode here, the last picked row lives in SetFreq state
     submenu_set_selected_item(
-        subghz->submenu, scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneSetFreq));
+        subghz->submenu,
+        scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneSetFreq) &
+            ~SET_FREQ_STATE_BANDS);
 
     view_dispatcher_switch_to_view(subghz->view_dispatcher, SubGhzViewIdMenu);
 }
@@ -332,6 +335,16 @@ bool subghz_scene_set_type_generate_protocol_from_infos(SubGhz* subghz) {
             gen_info.nero_radio.btn,
             gen_info.nero_radio.flags);
         break;
+    case GenAERF:
+        generated_protocol = subghz_txrx_gen_aerf_protocol(
+            subghz->txrx,
+            gen_info.mod,
+            gen_info.freq,
+            gen_info.aerf.serial,
+            gen_info.aerf.btn,
+            gen_info.aerf.cnt,
+            gen_info.aerf.installer_byte);
+        break;
     default:
         furi_crash("Not implemented");
         break;
@@ -367,6 +380,10 @@ bool subghz_scene_set_type_proceed(SubGhz* subghz) {
 
     if(scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneStart) ==
        SubmenuIndexAddManually) {
+        if((subghz->gen_info->type == GenAERF) && subghz->gen_info->aerf.custom_byte) {
+            scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSetSeed);
+            return true;
+        }
         generated_protocol = subghz_scene_set_type_generate_protocol_from_infos(subghz);
     } else if(
         scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneStart) ==
@@ -395,6 +412,7 @@ bool subghz_scene_set_type_proceed(SubGhz* subghz) {
         case GenBelKorn: // Serial (u36), Button (u8), Counter (u16)
         case GenPPA: // Serial (u22), Button (u2), Counter (u11)
         case GenNeroRadio: // Serial (u24), Button (u8)
+        case GenAERF: // Serial (u28), Button (u4), Counter (u16), optional installer byte (u8)
             scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSetSerial);
             break;
         }
