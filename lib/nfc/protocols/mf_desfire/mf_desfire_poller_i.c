@@ -636,12 +636,14 @@ MfDesfireError mf_desfire_poller_read_file_data_multi(
         } else if(
             file_type == MfDesfireFileTypeLinearRecord ||
             file_type == MfDesfireFileTypeCyclicRecord) {
-            error = mf_desfire_poller_read_file_records(
-                instance,
-                file_id,
-                0,
-                file_settings_cur->record.size * file_settings_cur->record.cur,
-                file_data);
+            size_t records_size;
+            if(__builtin_mul_overflow(
+                   file_settings_cur->record.size, file_settings_cur->record.cur, &records_size)) {
+                // Too big for memory, so the read rejects it
+                records_size = SIZE_MAX;
+            }
+            error =
+                mf_desfire_poller_read_file_records(instance, file_id, 0, records_size, file_data);
         }
         if(mf_desfire_error_is_lost_card(error)) break;
     }

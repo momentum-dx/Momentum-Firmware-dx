@@ -130,7 +130,7 @@ void subghz_scene_set_freq_on_enter(void* context) {
        !(scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneSetFreq) &
          SET_FREQ_STATE_BANDS)) {
         submenu_set_header(subghz->submenu, "AERF MF");
-        for(uint8_t i = 0; i < COUNT_OF(aerf_mf_options); i++) {
+        for(size_t i = 0; i < COUNT_OF(aerf_mf_options); i++) {
             submenu_add_item(
                 subghz->submenu,
                 aerf_mf_options[i].name,
