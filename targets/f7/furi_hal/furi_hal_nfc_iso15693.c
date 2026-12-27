@@ -393,6 +393,14 @@ FuriHalNfcError furi_hal_nfc_iso15693_listener_tx_sof(void) {
     return FuriHalNfcErrorNone;
 }
 
+void furi_hal_nfc_iso15693_listener_get_rx_time(uint32_t* start, uint32_t* end) {
+    furi_check(furi_hal_nfc_iso15693_listener);
+    furi_check(start);
+    furi_check(end);
+
+    iso15693_parser_get_frame_time(furi_hal_nfc_iso15693_listener->parser, start, end);
+}
+
 static FuriHalNfcError furi_hal_nfc_iso15693_listener_rx(
     const FuriHalSpiBusHandle* handle,
     uint8_t* rx_data,
