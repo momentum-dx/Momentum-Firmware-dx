@@ -5,8 +5,8 @@ typedef enum {
     SubGhzCustomEventManagerSet,
     SubGhzCustomEventManagerSetRAW,
 
-    //SubGhzCustomEvent
-    SubGhzCustomEventSceneDeleteSuccess = 100,
+    //SubGhzCustomEvent, above every SetType: the type menu sends those as events
+    SubGhzCustomEventSceneDeleteSuccess = 128,
     SubGhzCustomEventSceneDelete,
     SubGhzCustomEventSceneDeleteBack,
     SubGhzCustomEventSceneDeleteRAW,
@@ -125,6 +125,7 @@ typedef enum {
     SetTypeHollarm,
     SetTypeHoltekHT6P20B,
     SetTypeHomeGate,
+    SetTypeHoneywell5834,
     SetTypeHormannEcoStar,
     SetTypeIronLogic,
     SetTypeIronLogicSmart,
@@ -182,3 +183,7 @@ typedef enum {
 
     SetTypeMAX,
 } SetType;
+
+_Static_assert(
+    (int)SetTypeMAX <= (int)SubGhzCustomEventSceneDeleteSuccess,
+    "A SetType has the value of a SubGhzCustomEvent");

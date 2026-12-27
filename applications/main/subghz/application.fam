@@ -16,6 +16,7 @@ App(
         "!subghz_cli.c",
         "!subghz_chat.c",
         "!subghz_extended_freq.c",
+        "!subghz_gen_field.c",
         "!subghz_gen_info.c",
         "!subghz_txrx_create_protocol_key.c",
         "!subghz_scene_set_button.c",
@@ -57,6 +58,7 @@ App(
     sources=[
         "subghz.c",
         "subghz_i.c",
+        "helpers/subghz_gen_field.c",
         "helpers/subghz_gen_info.c",
         "helpers/subghz_txrx.c",
         "helpers/subghz_txrx_create_protocol_key.c",
